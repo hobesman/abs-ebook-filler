@@ -10,12 +10,15 @@ import logging
 import time
 from typing import Any, Awaitable, Callable
 
+from .placer import BAD_DOWNLOAD
 from .service import Service
 
 log = logging.getLogger(__name__)
 
-# Failures a retry can't fix: the ebook is already there, or PATH_MAP points somewhere wrong.
-PERMANENT_FAILURES = ("Refusing to overwrite existing file", "Audiobook folder not found")
+# Failures a retry can't fix: the ebook is already there, PATH_MAP points somewhere wrong, or the
+# release gave a broken / non-EPUB file (retrying would fetch the same file and, for Anna's
+# Archive, spend another fast download on it).
+PERMANENT_FAILURES = ("Refusing to overwrite existing file", "Audiobook folder not found", BAD_DOWNLOAD)
 
 
 class AutoRetry:

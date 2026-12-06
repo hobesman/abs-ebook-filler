@@ -12,6 +12,8 @@ from abs_ebook_filler.core.models import Book
 from abs_ebook_filler.core.shelfmark_client import ShelfmarkClient, ShelfmarkError
 from abs_ebook_filler.web.worker import Worker
 
+from .epubs import EPUB
+
 RATE = ("direct_download: Unable to reach download source. annas-archive.gl is rate-limited (429); "
         "skipping bypass for ~87s until the cooldown clears.")
 
@@ -117,7 +119,7 @@ async def test_two_books_share_one_release(service, library):
     respx.post("http://sm/api/releases/download").mock(side_effect=post)
     respx.get("http://sm/api/status").mock(return_value=httpx.Response(
         200, json={"complete": {"omnibus": {"status": "complete"}}}))
-    respx.get("http://sm/api/localdownload").mock(return_value=httpx.Response(200, content=b"EPUB"))
+    respx.get("http://sm/api/localdownload").mock(return_value=httpx.Response(200, content=EPUB))
     respx.post(url__regex=r"http://abs/api/items/.*/scan").mock(return_value=httpx.Response(200, json={}))
     respx.get(url__regex=r"http://abs/api/items/[^/]+$").mock(return_value=httpx.Response(
         200, json={"media": {"ebookFile": {"x": 1}}}))
@@ -127,7 +129,7 @@ async def test_two_books_share_one_release(service, library):
     await asyncio.gather(service.process("A"), service.process("B"))
     for n in ("A", "B"):
         assert service.state.get(n)["status"] == "done"
-        assert (library / "Author" / n / f"{n} - Author.epub").read_bytes() == b"EPUB"
+        assert (library / "Author" / n / f"{n} - Author.epub").read_bytes() == EPUB
 
 
 @respx.mock
@@ -138,7 +140,7 @@ async def test_rate_limited_download_is_retried_after_cooldown(service, library)
         httpx.Response(200, json={"error": {"R1": {"status": "error", "status_message": RATE}}}),
         httpx.Response(200, json={"complete": {"R1": {"status": "complete"}}}),
     ])
-    respx.get("http://sm/api/localdownload").mock(return_value=httpx.Response(200, content=b"EPUB"))
+    respx.get("http://sm/api/localdownload").mock(return_value=httpx.Response(200, content=EPUB))
     respx.post("http://abs/api/items/R/scan").mock(return_value=httpx.Response(200, json={}))
     respx.get("http://abs/api/items/R").mock(return_value=httpx.Response(200, json={"media": {"ebookFile": {}}}))
 

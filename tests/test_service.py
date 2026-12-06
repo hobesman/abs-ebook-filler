@@ -4,6 +4,8 @@ import respx
 
 from abs_ebook_filler.web.worker import Worker
 
+from .epubs import EPUB
+
 ITEM = {
     "id": "li_1",
     "libraryId": "lib1",
@@ -33,7 +35,7 @@ def mock_shelfmark():
         return_value=httpx.Response(200, json={"status": "queued"}))
     respx.get("http://sm/api/status").mock(return_value=httpx.Response(
         200, json={"complete": {"md5a": {"status": "complete", "download_path": "/books/x.epub"}}}))
-    respx.get("http://sm/api/localdownload").mock(return_value=httpx.Response(200, content=b"EPUBDATA"))
+    respx.get("http://sm/api/localdownload").mock(return_value=httpx.Response(200, content=EPUB))
     return download
 
 
@@ -52,7 +54,7 @@ async def test_scan_search_process_end_to_end(service, library):
     service.enqueue("li_1", cands[0].raw)
     placed = await service.process("li_1")
     assert placed == library / "Brandon Sanderson" / "The Way of Kings" / "The Way of Kings - Brandon Sanderson.epub"
-    assert placed.read_bytes() == b"EPUBDATA"
+    assert placed.read_bytes() == EPUB
     row = service.state.get("li_1")
     assert row["status"] == "done" and "Saved" in row["message"]
 
@@ -71,6 +73,23 @@ async def test_process_fails_cleanly_when_file_exists(service, library):
     assert service.state.get("li_1")["status"] == "failed"
     # Destination is validated before anything is sent to Shelfmark.
     assert download.call_count == 0
+
+
+@respx.mock
+async def test_process_rejects_a_download_that_is_not_an_epub(service, library):
+    mock_abs()
+    mock_shelfmark()
+    respx.get("http://sm/api/localdownload").mock(
+        return_value=httpx.Response(200, content=b"Rar!\x1a\x07\x00" + b"x" * 1000))
+    await service.scan()
+    service.enqueue("li_1", REL)
+    with pytest.raises(Exception):
+        await service.process("li_1")
+    book = library / "Brandon Sanderson" / "The Way of Kings"
+    assert not any(p.suffix in (".epub", ".part") for p in book.iterdir())  # nothing left behind
+    row = service.state.get("li_1")
+    assert row["status"] == "failed"
+    assert row["message"] == "Bad download: the release is a RAR archive, not an EPUB"
 
 
 @respx.mock
