@@ -76,20 +76,37 @@ async def test_process_fails_cleanly_when_file_exists(service, library):
 
 
 @respx.mock
-async def test_process_rejects_a_download_that_is_not_an_epub(service, library):
+async def test_process_rejects_a_download_that_is_not_the_book(service, library):
     mock_abs()
     mock_shelfmark()
     respx.get("http://sm/api/localdownload").mock(
-        return_value=httpx.Response(200, content=b"Rar!\x1a\x07\x00" + b"x" * 1000))
+        return_value=httpx.Response(200, content=b"%PDF-1.4\n1 0 obj << /Type /Page >> endobj\n%%EOF\n"))
     await service.scan()
     service.enqueue("li_1", REL)
     with pytest.raises(Exception):
         await service.process("li_1")
     book = library / "Brandon Sanderson" / "The Way of Kings"
-    assert not any(p.suffix in (".epub", ".part") for p in book.iterdir())  # nothing left behind
+    assert not any(p.suffix in (".epub", ".pdf", ".part") for p in book.iterdir())  # nothing left behind
     row = service.state.get("li_1")
     assert row["status"] == "failed"
-    assert row["message"] == "Bad download: the release is a RAR archive, not an EPUB"
+    assert row["message"] == "Bad download: the release is a 1-page PDF (likely a cover or extra, not the book)"
+
+
+@respx.mock
+async def test_process_keeps_a_mobi_under_its_real_extension(service, library):
+    mock_abs()
+    mock_shelfmark()
+    head = bytearray(86)
+    head[60:68] = b"BOOKMOBI"
+    mobi = bytes(head) + bytes(16) + b"MOBI" + bytes(16) + (6).to_bytes(4, "big") + b"text " * 2000
+    respx.get("http://sm/api/localdownload").mock(return_value=httpx.Response(200, content=mobi))
+    await service.scan()
+    service.enqueue("li_1", REL)
+    placed = await service.process("li_1")
+    assert placed.name == "The Way of Kings - Brandon Sanderson.mobi" and placed.read_bytes() == mobi
+    row = service.state.get("li_1")
+    assert row["status"] == "done"
+    assert row["message"] == "Saved The Way of Kings - Brandon Sanderson.mobi (the release was a MOBI, not an EPUB)"
 
 
 @respx.mock

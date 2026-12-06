@@ -17,7 +17,12 @@ it to the same item (the "Read" button appears next to "Play").
    If that finds no EPUB, it looks the book up via `/api/metadata/search` and searches releases for the
    closest match.
 3. You pick a release → it's queued in Shelfmark → polled via `/api/status` → fetched with
-   `/api/localdownload` → written as `<Title> - <Author>.epub` into the item folder.
+   `/api/localdownload` → checked → written as `<Title> - <Author>.epub` into the item folder.
+   Releases are mislabelled now and then: a PDF, MOBI or AZW3 is kept under its real extension
+   (Audiobookshelf reads them all), and a RAR, 7-Zip or zip archive is unpacked to the book inside it
+   (EPUB first, then AZW3/MOBI, then PDF; the name closest to the title wins). Damaged or incomplete files,
+   password-protected archives, web pages and PDFs under 30 pages (usually a cover or map) fail with
+   "Bad download:" and nothing is left in the folder; auto-retry skips those.
 4. Asks ABS to rescan that item (`POST /api/items/{id}/scan`).
 
 ### Title cleaning

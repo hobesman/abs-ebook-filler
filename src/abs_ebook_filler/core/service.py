@@ -302,6 +302,9 @@ class Service:
                     note = " (ABS has not picked up the ebook yet; it may need a library scan)"
             except Exception as e:  # placement already succeeded; don't fail the item
                 note = f" (ABS rescan failed: {e})"
+            fmt = placed.suffix.lower().lstrip(".")
+            if fmt != "epub":
+                note = f" (the release was {placer.KEPT_FORMATS.get(fmt, fmt)}, not an EPUB){note}"
             self.state.update(item_id, status="done", progress=100, ebook_path=str(placed),
                               message=f"Saved {placed.name}{note}")
             if is_aa_release(release) and self.aa.configured:
