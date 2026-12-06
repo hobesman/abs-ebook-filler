@@ -16,6 +16,8 @@ from abs_ebook_filler.core.state import State
 from abs_ebook_filler.web.app import create_app
 from abs_ebook_filler.web.worker import Worker
 
+from .epubs import EPUB
+
 
 def add_books(service, library, names):
     books = []
@@ -33,11 +35,14 @@ def rel(sid, source="prowlarr"):
 
 # ---- 1) auto-retry -----------------------------------------------------------------
 def test_autoretry_requeues_retryable_failures(service, library):
-    add_books(service, library, ["ok", "exists", "norel"])
+    add_books(service, library, ["ok", "exists", "norel", "badfile"])
     service.state.update("ok", status="failed", release=rel("1"), message="No mirrors left")
     service.state.update("exists", status="failed", release=rel("2"),
                          message="Refusing to overwrite existing file: /library/x.epub")
     service.state.update("norel", status="failed", message="boom")
+    # the same release would give the same broken file (and spend another fast download)
+    service.state.update("badfile", status="failed", release=rel("3"),
+                         message="Bad download: the release is a RAR archive, not an EPUB")
     submitted = []
     now = [1000.0]
     ar = AutoRetry(service, submitted.append, interval_minutes=60, clock=lambda: now[0])
@@ -46,6 +51,7 @@ def test_autoretry_requeues_retryable_failures(service, library):
     assert ar.enable() == 1  # runs immediately when switched on
     assert submitted == ["ok"] and service.state.get("ok")["status"] == "queued"
     assert service.state.get("exists")["status"] == "failed"  # a retry can't fix that one
+    assert service.state.get("badfile")["status"] == "failed"
     assert ar.last() == {"at": 1000.0, "count": 1}
 
     assert not ar.due()
@@ -168,7 +174,7 @@ async def test_download_lost_in_shelfmark_restart_is_resent(service, library):
         return httpx.Response(200, json={"complete": {"L1": {"status": "complete"}}})
 
     respx.get("http://sm/api/status").mock(side_effect=status)
-    respx.get("http://sm/api/localdownload").mock(return_value=httpx.Response(200, content=b"EPUB"))
+    respx.get("http://sm/api/localdownload").mock(return_value=httpx.Response(200, content=EPUB))
     respx.post("http://abs/api/items/L/scan").mock(return_value=httpx.Response(200, json={}))
     respx.get("http://abs/api/items/L").mock(return_value=httpx.Response(200, json={"media": {"ebookFile": {}}}))
 
